@@ -346,12 +346,16 @@ function Planner:CalcRiskAdjustedCost(recipe, s, s2, crafts, segMatCost, baseUni
     local capitalAtRisk = math.max(0, segMatCost - safeVendorRec)
     local capitalRiskPenalty = math.floor(capitalAtRisk * 0.18)
 
-    -- 绿色阶段惩罚：除非卖店价 >= 75% 成本（如绷带），否则严格禁止使用绿色冲点（仅在无任何橙/黄可用配方时兜底）
+    -- 绿色阶段惩罚：若需要额外掏钱买材料，严格禁止绿色(除非卖店>=75%成本)；若背包已有材料免费足够(segMatCost==0)，则允许优先消耗手头材料
     local greenPenalty = 0
     if (s2 - 1) >= recipe.g and vendorSell < unitGross * 0.75 then
         local greenSpan = s2 - math.max(s, recipe.g)
         if greenSpan > 0 then
-            greenPenalty = 100000000 * greenSpan
+            if segMatCost <= 0 then
+                greenPenalty = 5000 * greenSpan -- 包里已有免费材料时，微弱惩罚(50银/点)优先于去AH花钱买，但仍次于免费橙/黄
+            else
+                greenPenalty = 100000000 * greenSpan
+            end
         end
     end
 
@@ -554,7 +558,11 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
                                 if (s2 - 1) >= r.g and vendorSell < unitGross * 0.75 then
                                     local greenSpan = s2 - math.max(s, r.g)
                                     if greenSpan > 0 then
-                                        segMatCost = segMatCost + 100000000 * greenSpan
+                                        if segMatCost <= 0 then
+                                            segMatCost = segMatCost + 5000 * greenSpan
+                                        else
+                                            segMatCost = segMatCost + 100000000 * greenSpan
+                                        end
                                     end
                                 end
                             end
