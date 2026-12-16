@@ -721,23 +721,26 @@ function UI:LockCurrentPlan(plan)
     plan.lockedAt = time()
     ns.db.lockedPlans[plan.profKey] = plan
 
-    ns.db.planHistory = ns.db.planHistory or {}
-    for i = #ns.db.planHistory, 1, -1 do
-        if ns.db.planHistory[i].lockedAt == plan.lockedAt and ns.db.planHistory[i].profKey == plan.profKey then
-            table.remove(ns.db.planHistory, i)
+    ns.db.planHistoryByProf = ns.db.planHistoryByProf or {}
+    local hist = ns.db.planHistoryByProf[plan.profKey] or {}
+    ns.db.planHistoryByProf[plan.profKey] = hist
+    for i = #hist, 1, -1 do
+        if hist[i].lockedAt == plan.lockedAt then
+            table.remove(hist, i)
         end
     end
-    table.insert(ns.db.planHistory, 1, plan)
-    while #ns.db.planHistory > 3 do
-        table.remove(ns.db.planHistory)
+    table.insert(hist, 1, plan)
+    while #hist > 3 do
+        table.remove(hist)
     end
 end
 
--- 点击“历史”按钮弹出最近3条历史路线菜单供查看与切换
+-- 点击“历史”按钮弹出当前选中专业最近3条历史路线菜单供查看与切换（不跨专业）
 function UI:ToggleHistoryMenu(anchorBtn)
-    local hist = ns.db and ns.db.planHistory
+    local hist = ns.db and ns.db.planHistoryByProf and ns.db.planHistoryByProf[self.selectedProf]
     if not hist or #hist == 0 then
-        ns.Print("暂无历史购买路线记录。")
+        local meta = self:GetProfMeta(self.selectedProf)
+        ns.Print(string.format("[%s] 暂无历史购买路线记录。", meta.name))
         return
     end
 
@@ -855,8 +858,8 @@ function UI:RefreshLockedPlanCounts(plan)
         item.totalCost = item.needToBuy * (item.unitPrice or 0)
         total = total + item.totalCost
     end
-    plan.totalCost = total
-    plan.netFinalCost = math.max(0, total - (plan.recoveryTotal or 0))
+    plan.totalCost = math.floor(total / 100) * 100
+    plan.netFinalCost = math.max(0, plan.totalCost - math.floor((plan.recoveryTotal or 0) / 100) * 100)
     return plan
 end
 

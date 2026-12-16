@@ -19,7 +19,7 @@ local DEFAULT_DB = {
     lastTarget = 300,     -- 记忆上次设置的目标点数
     lastMainShown = false,-- 记忆主窗口上次是否处于打开状态（隐藏了下次打开AH就保持隐藏）
     lockedPlans = {},     -- [profKey] = plan (开始购买后锁定的路线，防止买到一半路线变化)
-    planHistory = {},     -- 最近保存的历史购买路线列表 (最多10条)
+    planHistoryByProf = {}, -- [profKey] = { ... } 每个专业各自保存最近3条历史购买路线
     settings = {
         reserveMode = "safe",       -- "safe" = 一次备足(90%把握), "expected" = 期望均值
         includeNonTrainer = true,   -- 允许在AH确认有低价图纸时采用非训练师配方
@@ -43,23 +43,20 @@ local function CopyDefaults(src, dst)
     return dst
 end
 
--- 格式化金币显示（金/银/铜，带色彩）
+-- 格式化金币显示（只显示金/银，忽略铜单位）
 function ns.FormatMoney(copper, showZero)
     copper = math.floor(tonumber(copper) or 0)
     if copper <= 0 then
-        return showZero and "|cffeda55f0铜|r" or "|cff888888待扫描|r"
+        return showZero and "|cffc7c7cf0银|r" or "|cff888888待扫描|r"
     end
     local gold = math.floor(copper / 10000)
     local silver = math.floor((copper % 10000) / 100)
-    local c = copper % 100
-    if gold >= 100 then
-        return string.format("|cffffd100%d金|r |cffc7c7cf%02d银|r", gold, silver)
-    elseif gold > 0 then
-        return string.format("|cffffd100%d金|r |cffc7c7cf%d银|r |cffeda55f%d铜|r", gold, silver, c)
+    if gold > 0 then
+        return string.format("|cffffd100%d金|r |cffc7c7cf%d银|r", gold, silver)
     elseif silver > 0 then
-        return string.format("|cffc7c7cf%d银|r |cffeda55f%d铜|r", silver, c)
+        return string.format("|cffc7c7cf%d银|r", silver)
     else
-        return string.format("|cffeda55f%d铜|r", c)
+        return "|cffc7c7cf0银|r"
     end
 end
 

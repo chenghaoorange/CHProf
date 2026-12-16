@@ -1074,8 +1074,11 @@ function Planner:FinalizePlan(plan, profKey, startSkill, targetSkill, recipes, b
             totalRec = totalRec + recPerCraft * (st.crafts or 1)
         end
     end
-    plan.recoveryTotal = totalRec
-    plan.netFinalCost = math.max(0, plan.totalCost - totalRec)
+    -- 总账忽略铜单位（向下取整到银）
+    plan.totalCost = math.floor(plan.totalCost / 100) * 100
+    plan.grossCost = math.floor(plan.grossCost / 100) * 100
+    plan.recoveryTotal = math.floor(totalRec / 100) * 100
+    plan.netFinalCost = math.max(0, plan.totalCost - plan.recoveryTotal)
 
     -- 排序采购清单：未集齐的 AH 材料排最前（按金额降序），其次 NPC 直购材料，已集齐的排最后
     table.sort(plan.shoppingList, function(a, b)
