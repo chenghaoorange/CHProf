@@ -124,6 +124,21 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         if ns.UI and ns.UI.Init then
             ns.UI:Init()
         end
+        -- 钩住现代专业面板 OnShow / OnHide，100% 确保每次打开专业窗口必弹出 CHProf
+        C_Timer.After(1.0, function()
+            if ProfessionsFrame and ProfessionsFrame.HookScript then
+                ProfessionsFrame:HookScript("OnShow", function()
+                    C_Timer.After(0.05, function()
+                        if ns.Scanner and ns.Scanner.SyncTradeSkill then
+                            local pk = ns.Scanner:SyncTradeSkill(false)
+                            if pk and ns.UI and ns.UI.OnTradeSkillOpened then
+                                ns.UI:OnTradeSkillOpened(pk)
+                            end
+                        end
+                    end)
+                end)
+            end
+        end)
         ns.Print("已就绪！输入 |cffffd100/chprof|r 打开专业冲点规划。")
     elseif event == "PLAYER_ENTERING_WORLD" or event == "SKILL_LINES_CHANGED" then
         if ns.Scanner and ns.Scanner.SyncCharacterSkills then
@@ -134,9 +149,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         end
     elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" or event == "CRAFT_SHOW" or event == "CRAFT_UPDATE" then
         if ns.Scanner and ns.Scanner.SyncTradeSkill then
-            local fullScan = (event == "TRADE_SKILL_SHOW" or event == "CRAFT_SHOW")
-            local profKey = ns.Scanner:SyncTradeSkill(not fullScan)
-            if fullScan and profKey and ns.UI and ns.UI.OnTradeSkillOpened then
+            local isOpenEvent = (event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" or event == "CRAFT_SHOW")
+            local profKey = ns.Scanner:SyncTradeSkill(not isOpenEvent)
+            if isOpenEvent and profKey and ns.UI and ns.UI.OnTradeSkillOpened then
                 ns.UI:OnTradeSkillOpened(profKey)
             elseif profKey and ns.UI and ns.UI.ScheduleRefresh then
                 ns.UI:ScheduleRefresh(profKey)

@@ -1539,30 +1539,33 @@ function UI:Toggle()
     end
 end
 
--- 当玩家打开专业技能面板时，若当前点数在已规划/锁定的冲点范围内，自动弹出 CHProf 窗口
+-- 当玩家打开专业技能面板时，自动弹出 CHProf 窗口并切换到该专业
 function UI:OnTradeSkillOpened(profKey)
     if not ns.db or not profKey then return end
     local cs = ns.db.charSkills and ns.db.charSkills[profKey]
-    local curRank = cs and cs.rank
-    if not curRank or curRank <= 0 then return end
+    local curRank = (cs and cs.rank and cs.rank > 0) and cs.rank or 1
 
     local plan = (ns.db.lockedPlans and ns.db.lockedPlans[profKey])
         or (ns.db.lastPlan and ns.db.lastPlan.profKey == profKey and ns.db.lastPlan)
-    if not plan then return end
+    local target = (plan and plan.targetSkill) or 300
 
-    local s = plan.startSkill or 1
-    local t = plan.targetSkill or 300
-    if curRank >= s and curRank < t then
-        self.selectedProf = profKey
-        local f = self:CreateMainFrame()
-        if self.miniFrame and self.miniFrame:IsShown() then
-            self.miniFrame:Hide()
-        end
-        if self.startBox then self.startBox:SetText(tostring(curRank)) end
-        if self.targetBox then self.targetBox:SetText(tostring(t)) end
-        f:Show()
-        self:GenerateAndShow()
+    self.selectedProf = profKey
+    local f = self:CreateMainFrame()
+    if self.miniFrame and self.miniFrame:IsShown() then
+        self.miniFrame:Hide()
     end
+    if self.startBox then self.startBox:SetText(tostring(math.min(299, curRank))) end
+    if self.targetBox then self.targetBox:SetText(tostring(target)) end
+
+    -- 智能并排定位在专业面板右侧，避免遮挡制造按钮
+    local pf = ProfessionsFrame or TradeSkillFrame
+    if pf and pf:IsShown() then
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", pf, "TOPRIGHT", 8, 0)
+    end
+
+    f:Show()
+    self:GenerateAndShow()
 end
 
 function UI:OnAuctionShow()
