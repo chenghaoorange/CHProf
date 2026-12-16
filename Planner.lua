@@ -566,7 +566,10 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
                                 complexityPenalty = complexityPenalty + 50000 -- 急救尽量只用纯布绷带
                             end
 
-                            local penalty = SWITCH_PENALTY + complexityPenalty
+                            -- 尽量避免需要设施（如发酵桶、炼金实验室、熔炉等）才能制造的配方，除非无替代或明显更省
+                            local stationPenalty = r.station and 30000 or 0
+
+                            local penalty = SWITCH_PENALTY + complexityPenalty + stationPenalty
                             if hasLowStock and cfg.avoidLowStock then
                                 penalty = penalty + LOW_STOCK_PENALTY
                             end
