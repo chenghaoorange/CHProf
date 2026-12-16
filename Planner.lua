@@ -1061,7 +1061,7 @@ function Planner:FinalizePlan(plan, profKey, startSkill, targetSkill, recipes, b
 
     plan.savedByOwned = math.max(0, plan.grossCost - plan.totalCost)
 
-    -- 为每个路线阶段填充参考花费与成品回血总额
+    -- 为每个路线阶段填充参考花费与成品回血总额（跳过[工具]与已被消耗的[底材]，避免重复计算；AH卖出按保守防砸盘折算）
     local totalRec = 0
     for _, st in ipairs(plan.steps) do
         if st.recipe then
@@ -1070,8 +1070,31 @@ function Planner:FinalizePlan(plan, profKey, startSkill, targetSkill, recipes, b
                 sc = sc + (effUnitPrice[reg[1]] or 0) * reg[2] * (st.crafts or 1)
             end
             st.estCost = sc + (st.recipeCost or 0)
-            local recPerCraft = self:GetOutputRecoveryCopper(st.recipe, sc / math.max(1, st.crafts or 1))
-            totalRec = totalRec + recPerCraft * (st.crafts or 1)
+
+            if not st.isSubCraft and not st.isToolStep and st.recipe.outID then
+                local crafts = math.max(1, st.crafts or 1)
+                local outCount = st.recipe.outCount or 1
+                local totalProduced = crafts * outCount
+                local it = ns.Items[st.recipe.outID]
+                local vendorSell = (it and it.sp or 0) * totalProduced
+
+                local ahExtra = 0
+                if it and it.bt ~= 1 then
+                    local ahInfo = self:GetAHInfo(st.recipe.outID)
+                    if ahInfo and ahInfo.minPrice and ahInfo.minPrice > 0 then
+                        local unitGross = sc / crafts
+                        local ahUnit = math.min(math.floor(ahInfo.minPrice * 0.95), math.floor(unitGross * 0.85))
+                        local extraPerUnit = math.max(0, ahUnit - (it.sp or 0))
+                        if extraPerUnit > 0 then
+                            local t1 = math.min(totalProduced, 15)
+                            local t2 = math.max(0, math.min(totalProduced, 40) - 15)
+                            local t3 = math.max(0, totalProduced - 40)
+                            ahExtra = math.floor(extraPerUnit * (t1 * 0.50 + t2 * 0.15 + t3 * 0.05))
+                        end
+                    end
+                end
+                totalRec = totalRec + vendorSell + ahExtra
+            end
         end
     end
     -- 总账忽略铜单位（向下取整到银）

@@ -5,7 +5,7 @@
 ## Notes: CHProf - Optimal profession leveling planner & one-stop AH buyer for WoW Forever. Type /chprof.
 ## Notes-zhCN: CHProf (CH 专业助手)：无限服最省钱冲点路线规划与拍卖行一键采购。输入 /chprof 打开。
 ## Author: CH
-## Version: 2.3.2
+## Version: 2.3.3
 ## IconTexture: Interface\AddOns\CHProfessionHelper\icon
 ## SavedVariables: CHPH_DB
 ## X-Curse-Project-ID: 1877392
