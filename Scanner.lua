@@ -282,10 +282,12 @@ function Scanner:SyncCharacterSkills()
     end
 end
 
--- 同步当前打开的专业技能窗口（记录已学会的配方，支持无限服实时变色点校准）
-function Scanner:SyncTradeSkill()
+-- 同步当前打开的专业技能窗口（onlyRank=true 时只极速读取当前技能点数，避免搓药期间卡顿）
+function Scanner:SyncTradeSkill(onlyRank)
     if not ns.db then return end
-    self:SyncCharacterSkills()
+    if not onlyRank then
+        self:SyncCharacterSkills()
+    end
 
     local profKey = nil
     if C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo then
