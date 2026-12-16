@@ -8,6 +8,7 @@
 ## Version: 2.0.1
 ## IconTexture: Interface\AddOns\CHProfessionHelper\icon
 ## SavedVariables: CHPH_DB
+## X-Curse-Project-ID: 1877392
 
 Core.lua
 Data\Professions.lua

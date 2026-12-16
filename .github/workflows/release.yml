@@ -20,5 +20,3 @@ jobs:
         uses: BigWigsMods/packager@v2
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
-        with:
-          args: -e 1877392
