@@ -15,6 +15,8 @@ local DEFAULT_DB = {
     lastScanTime = nil,
     lastProfScanTime = {},-- [profKey] = timestamp
     lastPlan = nil,
+    lockedPlans = {},     -- [profKey] = plan (开始购买后锁定的路线，防止买到一半路线变化)
+    planHistory = {},     -- 最近保存的历史购买路线列表 (最多10条)
     settings = {
         reserveMode = "safe",       -- "safe" = 一次备足(90%把握), "expected" = 期望均值
         includeNonTrainer = true,   -- 允许在AH确认有低价图纸时采用非训练师配方

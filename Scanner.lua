@@ -82,6 +82,44 @@ function Scanner:Init()
             if self.isScanning and self.scanMode == "DEEP_COMMODITY" then
                 self:OnItemDepthUpdated(arg1)
             end
+        elseif event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
+            if self.activeBuyEntry and self.activeBuyEntry.itemID then
+                local iid = self.activeBuyEntry.itemID
+                local qty = 1
+                if event == "COMMODITY_PURCHASE_SUCCEEDED" then
+                    qty = self._pendingBuyQty or 1
+                    if AuctionHouseFrame and AuctionHouseFrame.CommoditiesBuyFrame and AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay then
+                        local qInput = AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay.QuantityInput
+                        if qInput and qInput.GetQuantity then
+                            local ok, q = pcall(qInput.GetQuantity, qInput)
+                            if ok and type(q) == "number" and q > 0 then qty = q end
+                        elseif qInput and qInput.InputBox then
+                            local q = qInput.InputBox:GetNumber()
+                            if q and q > 0 then qty = q end
+                        end
+                    end
+                end
+                self.justBought[iid] = (self.justBought[iid] or 0) + qty
+                self.activeBuyEntry.bought = (self.activeBuyEntry.bought or 0) + qty
+                self._lastEventPurchaseTime = GetTime()
+                self._lastHandledByEvent = iid
+
+                if self.activeBuyEntry.bought >= self.activeBuyEntry.count then
+                    ns.Print(string.format("|cff33dd33✓ 已购齐:|r %s (%d/%d)", self.activeBuyEntry.name, self.activeBuyEntry.bought, self.activeBuyEntry.count))
+                    self.buyIndex = self.buyIndex + 1
+                    C_Timer.After(0.35, function()
+                        if self:IsAuctionHouseOpen() then
+                            self:SearchNextBuyItem()
+                        end
+                    end)
+                else
+                    ns.Print(string.format("|cff33dd33✓ 已买:|r %s (%d/%d)", self.activeBuyEntry.name, self.activeBuyEntry.bought, self.activeBuyEntry.count))
+                end
+
+                if ns.UI and ns.UI.OnInventoryChanged then
+                    ns.UI:OnInventoryChanged()
+                end
+            end
         elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
             self:ScanMailbox()
         elseif event == "CHAT_MSG_SYSTEM" and type(arg1) == "string" then
@@ -146,14 +184,25 @@ function Scanner:OnSystemChatPurchase(msg)
     if not (msg:find("购买了") or msg:find("赢得了") or msg:find("won") or msg:find("purchased")) then
         return
     end
-    local itemName = msg:match("%[(.-)%]")
-    local qty = tonumber(msg:match("[x×](%d+)")) or tonumber(msg:match("(%d+)个")) or 1
+    local cleanMsg = msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", "")
+    local itemName = cleanMsg:match("%[(.-)%]")
+    if not itemName then
+        itemName = cleanMsg:match("你赢得了对(.-)的竞标") or cleanMsg:match("你购买了(.-)[x×%(%d。]")
+    end
+    if itemName then
+        itemName = itemName:gsub("^%s+", ""):gsub("%s+$", "")
+    end
+    local qty = tonumber(cleanMsg:match("%((%d+)%)")) or tonumber(cleanMsg:match("[x×](%d+)")) or tonumber(cleanMsg:match("(%d+)个")) or 1
     local itemID = nil
 
     if self.activeBuyEntry and (not itemName or self.activeBuyEntry.name == itemName) then
         itemID = self.activeBuyEntry.itemID
     elseif itemName and ns.ItemByName[itemName] then
         itemID = ns.ItemByName[itemName]
+    end
+
+    if itemID and self._lastHandledByEvent == itemID and (GetTime() - (self._lastEventPurchaseTime or 0)) < 1.5 then
+        return
     end
 
     if itemID then
@@ -762,18 +811,17 @@ function Scanner:TryAutoFillQuantity(updatedItemID)
         local buyDisp = AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay
         if buyDisp and buyDisp.QuantityInput then
             local qInput = buyDisp.QuantityInput
-            if qInput.SetQuantity then
-                pcall(qInput.SetQuantity, qInput, need)
-            elseif qInput.InputBox then
-                qInput.InputBox:SetNumber(need)
-                qInput.InputBox:ClearFocus()
-                if qInput.OnQuantityChanged then
-                    pcall(qInput.OnQuantityChanged, qInput)
+            local eb = qInput.InputBox
+            if eb then
+                eb:SetText(tostring(need))
+                -- 必须传入 isUserInput = true，暴雪原生 BuyDisplay 才会重算总价并同步服务器端购买报价！
+                local onChanged = eb:GetScript("OnTextChanged")
+                if onChanged then
+                    pcall(onChanged, eb, true)
                 end
-            end
-            -- 触发价格重算，让拍卖行面板实时刷新对应总价
-            if C_AuctionHouse and C_AuctionHouse.StartCommoditiesPurchase and self.activeBuyEntry.itemID then
-                -- 不自动提交确认，仅刷新输入框状态
+                eb:ClearFocus()
+            elseif qInput.SetQuantity then
+                pcall(qInput.SetQuantity, qInput, need)
             end
         end
     end)

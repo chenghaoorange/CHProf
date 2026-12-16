@@ -500,8 +500,21 @@ function UI:CreateMainFrame()
     end
 
     local recalcBtn = CreateFlatButton(ctrlCard, 66, 22, "重算路线", "normal", 11)
-    recalcBtn:SetPoint("LEFT", prevCap, "RIGHT", 8, 0)
-    recalcBtn:SetScript("OnClick", function() self:GenerateAndShow() end)
+    recalcBtn:SetPoint("LEFT", prevCap, "RIGHT", 6, 0)
+    recalcBtn:SetScript("OnClick", function()
+        if ns.db and ns.db.lockedPlans then
+            ns.db.lockedPlans[self.selectedProf] = nil
+        end
+        self:GenerateAndShow(true)
+    end)
+
+    local histBtn = CreateFlatButton(ctrlCard, 66, 22, "历史路线", "normal", 11)
+    histBtn:SetPoint("LEFT", recalcBtn, "RIGHT", 4, 0)
+    histBtn.tooltipTitle = "找回历史购买路线"
+    histBtn.tooltipText = "点击循环切换并恢复最近锁定/购买过的历史路线"
+    histBtn:SetScript("OnClick", function()
+        self:RestoreHistoryPlan()
+    end)
 
     -- 第二排：4个极简策略开关胶囊
     local pillSafe = CreateTogglePill(ctrlCard, "备足90%",
@@ -855,7 +868,107 @@ function UI:TriggerScan()
     end)
 end
 
+-- 锁定当前路线并存入历史购买路线
+function UI:LockCurrentPlan(plan)
+    if not plan or not ns.db then return end
+    ns.db.lockedPlans = ns.db.lockedPlans or {}
+    if ns.db.lockedPlans[plan.profKey] == plan then return end
+
+    plan.lockedAt = time()
+    ns.db.lockedPlans[plan.profKey] = plan
+
+    ns.db.planHistory = ns.db.planHistory or {}
+    -- 避免重复插入同一条
+    for i = #ns.db.planHistory, 1, -1 do
+        if ns.db.planHistory[i].lockedAt == plan.lockedAt and ns.db.planHistory[i].profKey == plan.profKey then
+            table.remove(ns.db.planHistory, i)
+        end
+    end
+    table.insert(ns.db.planHistory, 1, plan)
+    while #ns.db.planHistory > 10 do
+        table.remove(ns.db.planHistory)
+    end
+end
+
+-- 恢复历史购买路线
+function UI:RestoreHistoryPlan()
+    local hist = ns.db and ns.db.planHistory
+    if not hist or #hist == 0 then
+        ns.Print("暂无历史购买路线记录。")
+        return
+    end
+    self._histCursor = ((self._histCursor or 0) % #hist) + 1
+    local p = hist[self._histCursor]
+    if p then
+        self.selectedProf = p.profKey
+        ns.db.lockedPlans[p.profKey] = p
+        if self.startBox then self.startBox:SetText(tostring(p.startSkill or 1)) end
+        if self.targetBox then self.targetBox:SetText(tostring(p.targetSkill or 300)) end
+        ns.Print(string.format("已恢复历史路线 (%d/%d): %s %d→%d",
+            self._histCursor, #hist, self:GetProfMeta(p.profKey).name, p.startSkill or 1, p.targetSkill or 300))
+        self:GenerateAndShow()
+    end
+end
+
+-- 基于已锁定路线与当前真实技能等级实时刷新剩余所需材料与花费（不重新跑DP改变路线）
+function UI:RefreshLockedPlanCounts(plan)
+    local curSkill = plan.startSkill or 1
+    local cs = ns.db and ns.db.charSkills and ns.db.charSkills[plan.profKey]
+    if cs and cs.rank and cs.rank > curSkill then
+        curSkill = cs.rank
+    end
+
+    -- 计算当前技能点之后仍需消耗的各材料数量（扣除已经制造升上去的点数）
+    local remDemands = {}
+    for _, st in ipairs(plan.steps or {}) do
+        if st.recipe then
+            if st.isToolStep or st.isSubCraft then
+                if st.fromSkill >= curSkill then
+                    for _, reg in ipairs(st.recipe.regs or {}) do
+                        remDemands[reg[1]] = (remDemands[reg[1]] or 0) + (st.crafts or 1) * reg[2]
+                    end
+                end
+            elseif st.toSkill > curSkill then
+                local sFrom = math.max(st.fromSkill, curSkill)
+                local remCrafts = st.crafts or 1
+                if sFrom > st.fromSkill and ns.Planner and ns.Planner.CalcSegmentCrafts then
+                    local c = ns.Planner:CalcSegmentCrafts(st.recipe, sFrom, st.toSkill, plan.reserveMode)
+                    if c then remCrafts = c end
+                end
+                for _, reg in ipairs(st.recipe.regs or {}) do
+                    remDemands[reg[1]] = (remDemands[reg[1]] or 0) + remCrafts * reg[2]
+                end
+            end
+        end
+    end
+
+    local total = 0
+    for _, rec in ipairs(plan.recipeList or {}) do
+        local learned = ns.Planner and ns.Planner.IsRecipeLearned and ns.Planner:IsRecipeLearned(plan.profKey, { id = 0, name = rec.forRecipe })
+        local owned = (not learned and ns.Scanner and ns.Scanner:GetOwnedCount(rec.itemID)) or 0
+        if not learned and owned == 0 then
+            total = total + (rec.price or 0)
+        end
+    end
+
+    for _, item in ipairs(plan.shoppingList or {}) do
+        local owned = ns.Scanner and ns.Scanner:GetOwnedCount(item.itemID) or 0
+        local reqNow = (curSkill > (plan.startSkill or 1)) and (remDemands[item.itemID] or 0) or (item.count or 0)
+        item.owned = owned
+        item.needToBuy = math.max(0, reqNow - owned)
+        item.totalCost = item.needToBuy * (item.unitPrice or 0)
+        total = total + item.totalCost
+    end
+    plan.totalCost = total
+    plan.netFinalCost = math.max(0, total - (plan.recoveryTotal or 0))
+    return plan
+end
+
 function UI:TriggerNextBuy()
+    local plan = ns.db and ns.db.lastPlan
+    if plan and plan.profKey == self.selectedProf then
+        self:LockCurrentPlan(plan)
+    end
     local entry, idx, total = ns.Scanner:SearchNextBuyItem()
     if entry then
         local msg = string.format("采购进度 (%d/%d): %s ×%d (数量已自动填入)", idx, total, entry.name, math.max(1, entry.count - (entry.bought or 0)))
@@ -1043,6 +1156,25 @@ function UI:RenderShoppingRows(parent, rowPool, plan, rowWidth, isCompact)
         addRecipes()
     end
 
+    -- 统一排序：未齐且需去AH买的排最前（若开启先买配方则AH图纸最前） -> 商人(NPC)购买的瓶子/材料/图纸放后面 -> 已齐的放最后
+    table.sort(entries, function(a, b)
+        local aDone = ((a.needToBuy or 0) <= 0)
+        local bDone = ((b.needToBuy or 0) <= 0)
+        if aDone ~= bDone then return not aDone end
+
+        local aIsNPC = (a.source == "NPC")
+        local bIsNPC = (b.source == "NPC")
+        if aIsNPC ~= bIsNPC then return not aIsNPC end
+
+        if buyRecipeFirst then
+            local aRec = (a.isRecipe == true)
+            local bRec = (b.isRecipe == true)
+            if aRec ~= bRec then return aRec end
+        end
+
+        return (a.totalCost or 0) > (b.totalCost or 0)
+    end)
+
     local rowH = isCompact and 26 or 28
     local y = -2
 
@@ -1150,10 +1282,14 @@ function UI:RenderShoppingRows(parent, rowPool, plan, rowWidth, isCompact)
             row.rightText:SetText(string.format("缺%s%d|r  %s", C.hexWhite, needBuy, ns.FormatGoldShort(entry.totalCost)))
         end
 
-        -- “搜”按钮
-        if entry.source == "AH" and needBuy > 0 then
+        -- “搜”按钮（只要还缺货就显示，方便玩家选择直接AH顺手买或去商人买）
+        if needBuy > 0 then
             row.btn:Show()
             row.btn:SetScript("OnClick", function()
+                local curPlan = ns.db and ns.db.lastPlan
+                if curPlan and curPlan.profKey == self.selectedProf then
+                    self:LockCurrentPlan(curPlan)
+                end
                 ns.Scanner:SearchItemInAHUI(entry.itemID, entry.name, needBuy)
             end)
         else
@@ -1177,7 +1313,7 @@ end
 -- ============================================================================
 -- 统一规划生成与界面刷新
 -- ============================================================================
-function UI:GenerateAndShow()
+function UI:GenerateAndShow(forceRecalc)
     local startSkill, targetSkill = self:GetSkillRange()
     if self.startBox then self.startBox:SetText(tostring(startSkill)) end
     if self.targetBox then self.targetBox:SetText(tostring(targetSkill)) end
@@ -1189,7 +1325,14 @@ function UI:GenerateAndShow()
     end
     self:RefreshProfTabs()
 
-    local plan = ns.Planner:BuildPlan(self.selectedProf, startSkill, targetSkill)
+    local locked = (not forceRecalc) and ns.db and ns.db.lockedPlans and ns.db.lockedPlans[self.selectedProf]
+    local plan
+    if locked then
+        plan = self:RefreshLockedPlanCounts(locked)
+        ns.db.lastPlan = plan
+    else
+        plan = ns.Planner:BuildPlan(self.selectedProf, startSkill, targetSkill)
+    end
     ns.Scanner:PrepareBuyQueue(plan)
 
     local timeBadgeStr = "物价更新: " .. self:GetScanTimeText(self.selectedProf)

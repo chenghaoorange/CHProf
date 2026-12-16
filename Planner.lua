@@ -12,7 +12,7 @@ local Planner = {}
 ns.Planner = Planner
 
 local Z_90 = 1.28155 -- 正态分布单侧 90% 分位数，用于黄绿配方一次备足安全垫
-local SWITCH_PENALTY = 80 -- 80铜(0.8银)极小换方平滑项，同等价格下优先连续搓同一配方
+local SWITCH_PENALTY = 500 -- 500铜(5银)换方平滑项，彻底避免同一配方被拆成多碎段
 local LOW_STOCK_PENALTY = 500000000 -- 5万金虚拟惩罚：优先避开AH库存不足的材料路线（若无其他路线仍可回退选中并告警）
 
 -- 构建精华互转索引
@@ -268,7 +268,7 @@ function Planner:HasRequiredTool(toolKey, craftedToolsSet)
     return false
 end
 
--- 计算单次制作成品的回血价值（未绑定且AH有价按AH 95%折算，否则按卖店价）
+-- 计算单次制作成品的回血价值（用于展示：未绑定且AH有价按AH 95%与卖店价较高者，否则按卖店价）
 function Planner:GetOutputRecoveryCopper(recipe, grossCraftCost)
     if not recipe or not recipe.outID then return 0 end
     local it = ns.Items[recipe.outID]
@@ -286,6 +286,53 @@ function Planner:GetOutputRecoveryCopper(recipe, grossCraftCost)
     end
     local unitRec = math.max(vendorSell, ahNet)
     return math.floor(unitRec * (recipe.outCount or 1))
+end
+
+-- 计算DP选路专用的“风险调整后回血与惩罚”：
+-- 1. 卖店回血100%确定零风险；AH卖出回血按数量阶梯递减折算，防止搓几百个滞销品砸盘
+-- 2. 加入本金投入风险系数(18%)，优先选低投入短周期路线（如投入30G卖店回10G > 投入200G卖AH回190G）
+-- 3. 除非卖店价接近成本(>=75%)，否则绿色概率阶段施加重度惩罚，避免在绿色下持续大量制造
+function Planner:CalcRiskAdjustedCost(recipe, s, s2, crafts, segMatCost, baseUnitCraft)
+    local outCount = (recipe.outCount or 1)
+    local totalProduced = crafts * outCount
+    local unitGross = baseUnitCraft or (segMatCost / math.max(1, crafts))
+    local it = recipe.outID and ns.Items[recipe.outID]
+    local vendorSell = (it and it.sp or 0) * outCount
+
+    -- 卖店回血：零风险 100% 抵扣
+    local safeVendorRec = vendorSell * crafts
+
+    -- AH 卖出回血：使用线性保守折扣(25%)，消除“拆碎段白嫖前15个高回血”的DP套利漏洞
+    local ahExtraRec = 0
+    if it and it.bt ~= 1 then
+        local ahInfo = self:GetAHInfo(recipe.outID)
+        if ahInfo and ahInfo.minPrice and ahInfo.minPrice > 0 then
+            local ahUnit = math.min(math.floor(ahInfo.minPrice * 0.95), math.floor(unitGross * 0.85))
+            local extraPerUnit = math.max(0, ahUnit - (it.sp or 0))
+            if extraPerUnit > 0 then
+                -- 若单段制造超过40个，进一步压低AH回血预期防止砸盘
+                local factor = (totalProduced > 40) and 0.10 or 0.25
+                ahExtraRec = math.floor(extraPerUnit * totalProduced * factor)
+            end
+        end
+    end
+
+    local netCost = math.max(crafts, segMatCost - safeVendorRec - ahExtraRec)
+
+    -- 本金投入风险惩罚（投入越大、周期越长，风险越高；只扣除无风险卖店部分后按18%计风险）
+    local capitalAtRisk = math.max(0, segMatCost - safeVendorRec)
+    local capitalRiskPenalty = math.floor(capitalAtRisk * 0.18)
+
+    -- 绿色阶段惩罚：除非卖店价 >= 75% 成本（如绷带），否则严格禁止使用绿色冲点（仅在无任何橙/黄可用配方时兜底）
+    local greenPenalty = 0
+    if (s2 - 1) >= recipe.g and vendorSell < unitGross * 0.75 then
+        local greenSpan = s2 - math.max(s, recipe.g)
+        if greenSpan > 0 then
+            greenPenalty = 100000000 * greenSpan
+        end
+    end
+
+    return netCost + capitalRiskPenalty + greenPenalty
 end
 
 -- 主入口：构建全局最省钱冲点路线与一站式采购清单
@@ -475,8 +522,18 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
                             end
 
                             if cfg.netRecovery ~= false then
-                                local recPerCraft = self:GetOutputRecoveryCopper(r, segMatCost / crafts)
-                                segMatCost = math.max(crafts, segMatCost - recPerCraft * crafts)
+                                segMatCost = self:CalcRiskAdjustedCost(r, s, s2, crafts, segMatCost, baseUnitCraft)
+                            else
+                                -- 即使关闭回血计算，也避免非卖店回本配方在绿色阶段大量制造
+                                local unitGross = baseUnitCraft or (segMatCost / math.max(1, crafts))
+                                local it = r.outID and ns.Items[r.outID]
+                                local vendorSell = (it and it.sp or 0) * (r.outCount or 1)
+                                if (s2 - 1) >= r.g and vendorSell < unitGross * 0.75 then
+                                    local greenSpan = s2 - math.max(s, r.g)
+                                    if greenSpan > 0 then
+                                        segMatCost = segMatCost + 100000000 * greenSpan
+                                    end
+                                end
                             end
 
                             -- 简单材料优先：每多1种不同材料增加0.6银微弱权重；急救优先纯布绷带
@@ -523,14 +580,23 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
             end
         end
 
-        -- 还原路径段
+        -- 还原路径段并强制合并相邻同配方段
         chosenSegments = {}
         local cur = startSkill
         while cur < targetSkill and nextChoice[cur] do
             local st = nextChoice[cur]
-            -- 合并连续的 missing 断档段
-            if st.missing and #chosenSegments > 0 and chosenSegments[#chosenSegments].missing then
-                chosenSegments[#chosenSegments].toSkill = st.toSkill
+            local prev = chosenSegments[#chosenSegments]
+            if st.missing and prev and prev.missing then
+                prev.toSkill = st.toSkill
+            elseif st.recipe and prev and prev.recipe and prev.recipe.id == st.recipe.id then
+                prev.toSkill = st.toSkill
+                local crafts, sumMu, cStart, cEnd = self:CalcSegmentCrafts(prev.recipe, prev.fromSkill, prev.toSkill, plan.reserveMode)
+                if crafts then
+                    prev.crafts = crafts
+                    prev.expectedCrafts = sumMu
+                    prev.color = cStart
+                    prev.endColor = cEnd
+                end
             else
                 local _, _, _, cStart = nil, nil, nil, "orange"
                 local _, _, _, cEnd = nil, nil, nil, "orange"
