@@ -662,7 +662,116 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
         end
     end
 
-    -- 第 3 步：正向模拟库存流转，自动递归插入必备工具链 & 半成品自制补料 & 汇总采购需求
+    -- 第 3~5 步：统一由 FinalizePlan 完成工具链、余料抵扣、采购清单与三项花费核算
+    return self:FinalizePlan(plan, profKey, startSkill, targetSkill, recipes, bySpellID, effUnitPrice, selfCraftByOut, chosenSegments, missingSet)
+end
+
+-- 构建插件自带的默认经典省钱推荐路线（基于无限服最新实装数据）
+function Planner:BuildRecommendedPlan(profKey, startSkill, targetSkill)
+    local recSpecs = ns.RecommendedRoutes and ns.RecommendedRoutes[profKey]
+    if not recSpecs or #recSpecs == 0 then
+        return self:BuildPlan(profKey, startSkill, targetSkill)
+    end
+
+    if not startSkill then
+        local cs = ns.db and ns.db.charSkills and ns.db.charSkills[profKey]
+        startSkill = (cs and cs.rank and cs.rank > 0) and cs.rank or 1
+    end
+    startSkill = math.max(1, math.min(300, math.floor(tonumber(startSkill) or 1)))
+    targetSkill = math.max(1, math.min(300, math.floor(tonumber(targetSkill) or 300)))
+
+    local plan = {
+        profKey = profKey,
+        startSkill = startSkill,
+        targetSkill = targetSkill,
+        isRecommended = true,
+        steps = {},
+        shoppingList = {},
+        recipeList = {},
+        totalCost = 0,
+        grossCost = 0,
+        recoveryTotal = 0,
+        netFinalCost = 0,
+        savedByOwned = 0,
+        missingPrices = {},
+        lowStockItems = {},
+        reserveMode = (ns.db and ns.db.settings and ns.db.settings.reserveMode) or "safe",
+    }
+
+    if startSkill >= targetSkill then
+        ns.db.lastPlan = plan
+        return plan
+    end
+
+    local recipes = ns.GetRecipesForProfession(profKey)
+    local bySpellID = {}
+    for _, r in ipairs(recipes) do bySpellID[r.id] = r end
+
+    local effUnitPrice, selfCraftByOut = {}, {}
+    for itemID, it in pairs(ns.Items) do
+        local p = self:GetDirectUnitPrice(itemID)
+        if p then
+            effUnitPrice[itemID] = p
+        else
+            effUnitPrice[itemID] = (it.sp and it.sp > 0) and (it.sp * 4) or ((it.q or 1) >= 2 and 3500 or 1200)
+        end
+    end
+    for _ = 1, 3 do
+        for _, r in ipairs(recipes) do
+            if (r.src == "auto" or r.src == "trainer") and r.outID then
+                local sum, ok = 0, true
+                for _, reg in ipairs(r.regs) do
+                    if not effUnitPrice[reg[1]] then ok = false break end
+                    sum = sum + effUnitPrice[reg[1]] * reg[2]
+                end
+                if ok then
+                    local uc = math.ceil(sum / math.max(1, r.outCount or 1))
+                    if not effUnitPrice[r.outID] or uc < effUnitPrice[r.outID] then
+                        effUnitPrice[r.outID] = uc
+                        selfCraftByOut[r.outID] = { recipe = r, unitCost = uc }
+                    elseif not selfCraftByOut[r.outID] then
+                        selfCraftByOut[r.outID] = { recipe = r, unitCost = uc }
+                    end
+                end
+            end
+        end
+    end
+
+    local chosenSegments = {}
+    for _, seg in ipairs(recSpecs) do
+        local s1 = math.max(startSkill, seg.from)
+        local s2 = math.min(targetSkill, seg.to)
+        if s1 < s2 then
+            local rec = bySpellID[seg.id]
+            if rec then
+                local crafts, sumMu, cStart, cEnd = self:CalcSegmentCrafts(rec, s1, s2, plan.reserveMode)
+                if not crafts then
+                    crafts = s2 - s1
+                    sumMu = crafts
+                    cStart = "yellow"
+                    cEnd = "yellow"
+                end
+                local _, rCost, rSrc = self:EvaluateRecipeAccess(profKey, rec)
+                table.insert(chosenSegments, {
+                    recipe = rec,
+                    fromSkill = s1,
+                    toSkill = s2,
+                    crafts = crafts,
+                    expectedCrafts = sumMu,
+                    color = cStart,
+                    endColor = cEnd,
+                    recipeCost = rCost or 0,
+                    recipeSrc = rSrc,
+                })
+            end
+        end
+    end
+
+    return self:FinalizePlan(plan, profKey, startSkill, targetSkill, recipes, bySpellID, effUnitPrice, selfCraftByOut, chosenSegments, {})
+end
+
+function Planner:FinalizePlan(plan, profKey, startSkill, targetSkill, recipes, bySpellID, effUnitPrice, selfCraftByOut, chosenSegments, missingSet)
+    local cfg = ns.db.settings
     local craftedTools = {}
     local npcToolNeeds = {} -- [itemID] = 1
     local finalSteps = {}

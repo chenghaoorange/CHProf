@@ -594,22 +594,33 @@ function UI:CreateMainFrame()
     lockBadge:SetText("")
     self.lockBadge = lockBadge
 
-    -- 重算 & 历史按钮归入路线栏标题右侧，整洁不乱
-    local histBtn = CreateFlatButton(leftHdr, 46, 20, "历史", "normal", 11)
+    -- 推荐 & 重算 & 历史按钮归入路线栏标题右侧
+    local histBtn = CreateFlatButton(leftHdr, 42, 20, "历史", "normal", 11)
     histBtn:SetPoint("RIGHT", -6, 0)
     histBtn.tooltipTitle = "历史购买路线"
     histBtn.tooltipText = "查看并选择恢复最近保存的 3 条购买路线"
     histBtn:SetScript("OnClick", function(btn) self:ToggleHistoryMenu(btn) end)
 
-    local recalcBtn = CreateFlatButton(leftHdr, 46, 20, "重算", "normal", 11)
+    local recalcBtn = CreateFlatButton(leftHdr, 42, 20, "重算", "normal", 11)
     recalcBtn:SetPoint("RIGHT", histBtn, "LEFT", -4, 0)
-    recalcBtn.tooltipTitle = "解锁并重新规划"
-    recalcBtn.tooltipText = "解除当前路线锁定，按最新物价和现有库存重新计算最优路线"
+    recalcBtn.tooltipTitle = "按实时AH物价重新规划"
+    recalcBtn.tooltipText = "解除当前路线锁定，按最新扫到的拍卖行物价重新计算最优路线"
     recalcBtn:SetScript("OnClick", function()
         if ns.db and ns.db.lockedPlans then
             ns.db.lockedPlans[self.selectedProf] = nil
         end
         self:GenerateAndShow(true)
+    end)
+
+    local recBtn = CreateFlatButton(leftHdr, 42, 20, "推荐", "primary", 11)
+    recBtn:SetPoint("RIGHT", recalcBtn, "LEFT", -4, 0)
+    recBtn.tooltipTitle = "使用插件自带默认推荐路线"
+    recBtn.tooltipText = "加载无限服全专业经典省钱推荐路线，结合当前点数与最新物价生成采购清单"
+    recBtn:SetScript("OnClick", function()
+        if ns.db and ns.db.lockedPlans then
+            ns.db.lockedPlans[self.selectedProf] = nil
+        end
+        self:GenerateAndShow("recommended")
     end)
 
     local routeScroll = CreateFrame("ScrollFrame", "CHPH_RouteScrollV2", leftCard, "UIPanelScrollFrameTemplate")
@@ -1031,7 +1042,13 @@ function UI:RenderRouteRows(plan)
     self.routeContent:SetHeight(math.max(340, #steps * (rowH + 2) + 8))
     if self.lockBadge then
         local isLocked = ns.db and ns.db.lockedPlans and ns.db.lockedPlans[self.selectedProf]
-        self.lockBadge:SetText(isLocked and (C.hexGold .. "[已锁定]|r") or "")
+        if isLocked then
+            self.lockBadge:SetText(C.hexGold .. "[已锁定]|r")
+        elseif plan and plan.isRecommended then
+            self.lockBadge:SetText(C.hexBlue .. "[推荐路线]|r")
+        else
+            self.lockBadge:SetText("")
+        end
     end
 end
 
@@ -1250,6 +1267,8 @@ function UI:GenerateAndShow(forceRecalc)
     if locked then
         plan = self:RefreshLockedPlanCounts(locked)
         ns.db.lastPlan = plan
+    elseif forceRecalc == "recommended" then
+        plan = ns.Planner:BuildRecommendedPlan(self.selectedProf, startSkill, targetSkill)
     else
         plan = ns.Planner:BuildPlan(self.selectedProf, startSkill, targetSkill)
     end
