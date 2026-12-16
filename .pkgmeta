@@ -1,0 +1,6 @@
+package-as: CHProfessionHelper
+
+ignore:
+  - curseforge_logo.png
+  - .github
+  - .gitignore
