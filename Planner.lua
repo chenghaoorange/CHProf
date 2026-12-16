@@ -748,10 +748,40 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
         end
     end
 
+    local stoneInserted = false
     for _, st in ipairs(chosenSegments) do
         if st.missing then
             table.insert(finalSteps, st)
         elseif st.recipe then
+            -- 炼金术必做：只要目标点数 > 225 且尚未拥有点金石(9149)，在进入>=225阶段前必做点金石
+            if profKey == "Alchemy" and not stoneInserted and targetSkill > 225 and st.toSkill > 225 then
+                stoneInserted = true
+                if not self:HasRequiredTool("philosophers_stone", craftedTools) then
+                    ensureToolBeforeStep("philosophers_stone")
+                    local stoneRec = bySpellID[11459]
+                    if stoneRec and stoneRec.recipeItemID and not self:IsRecipeLearned(profKey, stoneRec) then
+                        local ownRec = ns.Scanner and ns.Scanner:GetOwnedCount(stoneRec.recipeItemID) or 0
+                        if ownRec == 0 and not boughtRecipes[stoneRec.recipeItemID] then
+                            local avail, rCost, rSrc = self:EvaluateRecipeAccess(profKey, stoneRec)
+                            if avail and rCost > 0 then
+                                boughtRecipes[stoneRec.recipeItemID] = true
+                                local rItem = ns.Items[stoneRec.recipeItemID]
+                                table.insert(plan.recipeList, {
+                                    itemID = stoneRec.recipeItemID,
+                                    name = (rItem and rItem.name) or ("图纸#" .. stoneRec.recipeItemID),
+                                    icon = rItem and rItem.icon,
+                                    forRecipe = stoneRec.name,
+                                    price = rCost,
+                                    source = rSrc or "NPC",
+                                })
+                                plan.totalCost = plan.totalCost + rCost
+                                plan.grossCost = plan.grossCost + rCost
+                            end
+                        end
+                    end
+                end
+            end
+
             ensureToolBeforeStep(st.recipe.tool)
 
             -- 记录需购买的非训练师图纸

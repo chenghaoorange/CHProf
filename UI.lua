@@ -929,7 +929,14 @@ function UI:RefreshLockedPlanCounts(plan)
     local remDemands = {}
     for _, st in ipairs(plan.steps or {}) do
         if st.recipe then
-            if st.isToolStep or st.isSubCraft then
+            if st.isToolStep then
+                local alreadyHas = st.toolItemID and ns.Scanner and (ns.Scanner:GetOwnedCount(st.toolItemID) > 0)
+                if not alreadyHas then
+                    for _, reg in ipairs(st.recipe.regs or {}) do
+                        remDemands[reg[1]] = (remDemands[reg[1]] or 0) + (st.crafts or 1) * reg[2]
+                    end
+                end
+            elseif st.isSubCraft then
                 if st.fromSkill >= curSkill then
                     for _, reg in ipairs(st.recipe.regs or {}) do
                         remDemands[reg[1]] = (remDemands[reg[1]] or 0) + (st.crafts or 1) * reg[2]
@@ -1002,7 +1009,12 @@ function UI:RenderRouteRows(plan)
 
     local steps = {}
     for _, st in ipairs(plan.steps or {}) do
-        if st.isToolStep or st.isSubCraft then
+        if st.isToolStep then
+            local alreadyHas = st.toolItemID and ns.Scanner and (ns.Scanner:GetOwnedCount(st.toolItemID) > 0)
+            if not alreadyHas then
+                table.insert(steps, st)
+            end
+        elseif st.isSubCraft then
             if st.fromSkill >= curSkill then
                 table.insert(steps, st)
             end
