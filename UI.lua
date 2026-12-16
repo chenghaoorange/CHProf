@@ -597,9 +597,9 @@ function UI:CreateMainFrame()
     -- 重算 & 历史按钮归入路线栏标题右侧，整洁不乱
     local histBtn = CreateFlatButton(leftHdr, 46, 20, "历史", "normal", 11)
     histBtn:SetPoint("RIGHT", -6, 0)
-    histBtn.tooltipTitle = "找回历史购买路线"
-    histBtn.tooltipText = "点击循环切换并恢复最近锁定/购买过的历史路线"
-    histBtn:SetScript("OnClick", function() self:RestoreHistoryPlan() end)
+    histBtn.tooltipTitle = "历史购买路线"
+    histBtn.tooltipText = "查看并选择恢复最近保存的 3 条购买路线"
+    histBtn:SetScript("OnClick", function(btn) self:ToggleHistoryMenu(btn) end)
 
     local recalcBtn = CreateFlatButton(leftHdr, 46, 20, "重算", "normal", 11)
     recalcBtn:SetPoint("RIGHT", histBtn, "LEFT", -4, 0)
@@ -717,32 +717,77 @@ function UI:LockCurrentPlan(plan)
         end
     end
     table.insert(ns.db.planHistory, 1, plan)
-    while #ns.db.planHistory > 10 do
+    while #ns.db.planHistory > 3 do
         table.remove(ns.db.planHistory)
     end
 end
 
-function UI:RestoreHistoryPlan()
+-- 点击“历史”按钮弹出最近3条历史路线菜单供查看与切换
+function UI:ToggleHistoryMenu(anchorBtn)
     local hist = ns.db and ns.db.planHistory
     if not hist or #hist == 0 then
         ns.Print("暂无历史购买路线记录。")
         return
     end
-    self._histCursor = ((self._histCursor or 0) % #hist) + 1
-    local p = hist[self._histCursor]
-    if p then
-        self.selectedProf = p.profKey
-        if ns.db then
-            ns.db.lastProf = p.profKey
-            ns.db.lastTarget = p.targetSkill or 300
-        end
-        ns.db.lockedPlans[p.profKey] = p
-        if self.startBox then self.startBox:SetText(tostring(p.startSkill or 1)) end
-        if self.targetBox then self.targetBox:SetText(tostring(p.targetSkill or 300)) end
-        ns.Print(string.format("已恢复历史路线 (%d/%d): %s %d→%d",
-            self._histCursor, #hist, self:GetProfMeta(p.profKey).name, p.startSkill or 1, p.targetSkill or 300))
-        self:GenerateAndShow()
+
+    if not self.histMenu then
+        local menu = CreateStyledFrame("Frame", "CHPH_HistoryMenu", self.frame or UIParent, C.bg, C.accent)
+        menu:SetFrameStrata("DIALOG")
+        menu:EnableMouse(true)
+        menu:Hide()
+        menu.rows = {}
+
+        local hdr = menu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        SetFontSize(hdr, 11)
+        hdr:SetPoint("TOPLEFT", 8, -6)
+        hdr:SetText(C.hexGold .. "最近保存的购买路线 (最多3条):|r")
+        self.histMenu = menu
     end
+
+    local menu = self.histMenu
+    if menu:IsShown() then
+        menu:Hide()
+        return
+    end
+
+    for _, r in ipairs(menu.rows) do r:Hide() end
+    local count = math.min(3, #hist)
+    menu:SetSize(288, 26 + count * 28 + 6)
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPRIGHT", anchorBtn, "BOTTOMRIGHT", 0, -4)
+
+    for i = 1, count do
+        local p = hist[i]
+        local row = menu.rows[i]
+        if not row then
+            row = CreateFlatButton(menu, 272, 24, "", "normal", 11)
+            row.label:ClearAllPoints()
+            row.label:SetPoint("LEFT", 6, 0)
+            row.label:SetJustifyH("LEFT")
+            menu.rows[i] = row
+        end
+        local meta = self:GetProfMeta(p.profKey)
+        local timeStr = p.lockedAt and date("%H:%M", p.lockedAt) or ""
+        row:SetText(string.format("%s  %d→%d  %s  |cff8c93a4%s|r",
+            ns.IconText(meta.icon, meta.name, 13), p.startSkill or 1, p.targetSkill or 300,
+            ns.FormatGoldShort(p.totalCost or 0), timeStr))
+        row:SetPoint("TOPLEFT", menu, "TOPLEFT", 8, -24 - (i - 1) * 28)
+        row:SetScript("OnClick", function()
+            menu:Hide()
+            self.selectedProf = p.profKey
+            if ns.db then
+                ns.db.lastProf = p.profKey
+                ns.db.lastTarget = p.targetSkill or 300
+                ns.db.lockedPlans[p.profKey] = p
+            end
+            if self.startBox then self.startBox:SetText(tostring(p.startSkill or 1)) end
+            if self.targetBox then self.targetBox:SetText(tostring(p.targetSkill or 300)) end
+            self:GenerateAndShow()
+        end)
+        row:Show()
+    end
+
+    menu:Show()
 end
 
 function UI:RefreshLockedPlanCounts(plan)
