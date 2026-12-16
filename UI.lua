@@ -1445,11 +1445,47 @@ function UI:RefreshMiniFrame(plan)
     self:RenderShoppingRows(self.miniShopContent, self.miniShopRows, plan, 296, true)
 end
 
--- 当背包、邮箱或刚购买数量变动时自动轻量刷新库存与待买清单
+-- 当背包、邮箱或制造技能变动时，防抖合并轻量刷新（0.35秒内多次事件只刷新一次，且不重跑DP，彻底消除卡顿）
+function UI:ScheduleRefresh(profKey)
+    local mainVis = self.frame and self.frame:IsShown()
+    local miniVis = self.miniFrame and self.miniFrame:IsShown()
+    if not (mainVis or miniVis) then return end
+    if profKey and profKey ~= self.selectedProf then return end
+
+    if self._refreshPending then return end
+    self._refreshPending = true
+    C_Timer.After(0.35, function()
+        self._refreshPending = false
+        self:OnInventoryChanged()
+    end)
+end
+
+-- 轻量刷新库存与当前路线进度（优先复用已有 plan，不重跑耗时的全局DP）
 function UI:OnInventoryChanged()
     local mainVis = self.frame and self.frame:IsShown()
     local miniVis = self.miniFrame and self.miniFrame:IsShown()
-    if mainVis or miniVis then
+    if not (mainVis or miniVis) then return end
+
+    local plan = (ns.db and ns.db.lockedPlans and ns.db.lockedPlans[self.selectedProf])
+        or (ns.db and ns.db.lastPlan and ns.db.lastPlan.profKey == self.selectedProf and ns.db.lastPlan)
+    if plan then
+        self:RefreshLockedPlanCounts(plan)
+        if mainVis then
+            self:RefreshProfTabs()
+            self:RenderRouteRows(plan)
+            self:RenderShoppingRows(self.mainShopContent, self.mainShopRows, plan, 392, false)
+            if self.costText then
+                self.costText:SetText(string.format("%s  |  %s-%s|r  |  最终 %s",
+                    ns.FormatMoney(plan.totalCost, plan.startSkill >= plan.targetSkill),
+                    C.hexGreen,
+                    ns.FormatGoldShort(plan.recoveryTotal or 0),
+                    ns.FormatMoney(plan.netFinalCost or 0, true)))
+            end
+        end
+        if miniVis then
+            self:RefreshMiniFrame(plan)
+        end
+    else
         self:GenerateAndShow()
     end
 end

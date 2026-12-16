@@ -328,6 +328,10 @@ function Scanner:SyncTradeSkill()
     end
     if not profKey then return end
 
+    if onlyRank then
+        return profKey
+    end
+
     ns.db.learnedRecipes[profKey] = ns.db.learnedRecipes[profKey] or {}
     local learned = ns.db.learnedRecipes[profKey]
 

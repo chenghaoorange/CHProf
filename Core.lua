@@ -129,21 +129,22 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         if ns.Scanner and ns.Scanner.SyncCharacterSkills then
             ns.Scanner:SyncCharacterSkills()
         end
-        if event == "SKILL_LINES_CHANGED" and ns.UI and ns.UI.OnInventoryChanged then
-            ns.UI:OnInventoryChanged()
+        if event == "SKILL_LINES_CHANGED" and ns.UI and ns.UI.ScheduleRefresh then
+            ns.UI:ScheduleRefresh()
         end
     elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" or event == "CRAFT_SHOW" or event == "CRAFT_UPDATE" then
         if ns.Scanner and ns.Scanner.SyncTradeSkill then
-            local profKey = ns.Scanner:SyncTradeSkill()
-            if (event == "TRADE_SKILL_SHOW" or event == "CRAFT_SHOW") and profKey and ns.UI and ns.UI.OnTradeSkillOpened then
+            local fullScan = (event == "TRADE_SKILL_SHOW" or event == "CRAFT_SHOW")
+            local profKey = ns.Scanner:SyncTradeSkill(not fullScan)
+            if fullScan and profKey and ns.UI and ns.UI.OnTradeSkillOpened then
                 ns.UI:OnTradeSkillOpened(profKey)
-            elseif profKey and ns.UI and ns.UI.frame and ns.UI.frame:IsShown() and ns.UI.selectedProf == profKey then
-                ns.UI:GenerateAndShow()
+            elseif profKey and ns.UI and ns.UI.ScheduleRefresh then
+                ns.UI:ScheduleRefresh(profKey)
             end
         end
     elseif event == "BAG_UPDATE_DELAYED" then
-        if ns.UI and ns.UI.OnInventoryChanged then
-            ns.UI:OnInventoryChanged()
+        if ns.UI and ns.UI.ScheduleRefresh then
+            ns.UI:ScheduleRefresh()
         end
     elseif event == "AUCTION_HOUSE_SHOW" then
         if ns.UI and ns.UI.OnAuctionShow then
