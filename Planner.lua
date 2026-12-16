@@ -748,37 +748,71 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
         end
     end
 
-    local stoneInserted = false
+    -- 全专业必做/必备核心工具表（只要冲点目标跨过对应等级且尚未拥有，自动纳入路线与采购清单）
+    local MANDATORY_TOOLS = {
+        Alchemy = {
+            { key = "philosophers_stone", atSkill = 225 },
+        },
+        Engineering = {
+            { key = "arclight_spanner", atSkill = 50 },
+            { key = "gyromatic_micro_adjustor", atSkill = 175 },
+        },
+        Enchanting = {
+            { key = "runed_copper_rod", atSkill = 1 },
+            { key = "runed_silver_rod", atSkill = 100 },
+            { key = "runed_golden_rod", atSkill = 150 },
+            { key = "runed_truesilver_rod", atSkill = 200 },
+            { key = "runed_arcanite_rod", atSkill = 290, onlyIfAvail = true },
+        },
+        Blacksmithing = {
+            { key = "blacksmith_hammer", atSkill = 1 },
+        },
+    }
+    local profMandatory = MANDATORY_TOOLS[profKey] or {}
+    local mandatoryDone = {}
+
+    local function checkAndInsertMandatoryTool(tSpec)
+        if mandatoryDone[tSpec.key] then return end
+        mandatoryDone[tSpec.key] = true
+        if self:HasRequiredTool(tSpec.key, craftedTools) then return end
+
+        local tInfo = ns.Tools and ns.Tools[tSpec.key]
+        if not tInfo then return end
+        local toolRec = tInfo.craftSpellID and bySpellID[tInfo.craftSpellID]
+        if tSpec.onlyIfAvail and toolRec and not self:EvaluateRecipeAccess(profKey, toolRec) then
+            return
+        end
+
+        ensureToolBeforeStep(tSpec.key)
+        if toolRec and toolRec.recipeItemID and not self:IsRecipeLearned(profKey, toolRec) then
+            local ownRec = ns.Scanner and ns.Scanner:GetOwnedCount(toolRec.recipeItemID) or 0
+            if ownRec == 0 and not boughtRecipes[toolRec.recipeItemID] then
+                local avail, rCost, rSrc = self:EvaluateRecipeAccess(profKey, toolRec)
+                if avail and rCost > 0 then
+                    boughtRecipes[toolRec.recipeItemID] = true
+                    local rItem = ns.Items[toolRec.recipeItemID]
+                    table.insert(plan.recipeList, {
+                        itemID = toolRec.recipeItemID,
+                        name = (rItem and rItem.name) or ("图纸#" .. toolRec.recipeItemID),
+                        icon = rItem and rItem.icon,
+                        forRecipe = toolRec.name,
+                        price = rCost,
+                        source = rSrc or "NPC",
+                    })
+                    plan.totalCost = plan.totalCost + rCost
+                    plan.grossCost = plan.grossCost + rCost
+                end
+            end
+        end
+    end
+
     for _, st in ipairs(chosenSegments) do
         if st.missing then
             table.insert(finalSteps, st)
         elseif st.recipe then
-            -- 炼金术必做：只要目标点数 > 225 且尚未拥有点金石(9149)，在进入>=225阶段前必做点金石
-            if profKey == "Alchemy" and not stoneInserted and targetSkill > 225 and st.toSkill > 225 then
-                stoneInserted = true
-                if not self:HasRequiredTool("philosophers_stone", craftedTools) then
-                    ensureToolBeforeStep("philosophers_stone")
-                    local stoneRec = bySpellID[11459]
-                    if stoneRec and stoneRec.recipeItemID and not self:IsRecipeLearned(profKey, stoneRec) then
-                        local ownRec = ns.Scanner and ns.Scanner:GetOwnedCount(stoneRec.recipeItemID) or 0
-                        if ownRec == 0 and not boughtRecipes[stoneRec.recipeItemID] then
-                            local avail, rCost, rSrc = self:EvaluateRecipeAccess(profKey, stoneRec)
-                            if avail and rCost > 0 then
-                                boughtRecipes[stoneRec.recipeItemID] = true
-                                local rItem = ns.Items[stoneRec.recipeItemID]
-                                table.insert(plan.recipeList, {
-                                    itemID = stoneRec.recipeItemID,
-                                    name = (rItem and rItem.name) or ("图纸#" .. stoneRec.recipeItemID),
-                                    icon = rItem and rItem.icon,
-                                    forRecipe = stoneRec.name,
-                                    price = rCost,
-                                    source = rSrc or "NPC",
-                                })
-                                plan.totalCost = plan.totalCost + rCost
-                                plan.grossCost = plan.grossCost + rCost
-                            end
-                        end
-                    end
+            for _, tSpec in ipairs(profMandatory) do
+                if targetSkill > tSpec.atSkill and st.toSkill > tSpec.atSkill then
+                    checkAndInsertMandatoryTool(tSpec)
                 end
             end
 
