@@ -336,6 +336,13 @@ end
 -- 选择专业并自动带入该角色当前的真实技能等级
 function UI:SelectProfession(profKey)
     self.selectedProf = profKey
+    -- 预加载该专业非训练师图纸与成品的物品等级缓存
+    if C_Item and C_Item.RequestLoadItemDataByID then
+        for _, r in ipairs(ns.GetRecipesForProfession(profKey)) do
+            if r.recipeItemID then pcall(C_Item.RequestLoadItemDataByID, r.recipeItemID) end
+            if r.outID then pcall(C_Item.RequestLoadItemDataByID, r.outID) end
+        end
+    end
     if ns.Scanner and ns.Scanner.SyncCharacterSkills then
         ns.Scanner:SyncCharacterSkills()
     end

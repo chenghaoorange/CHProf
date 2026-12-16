@@ -180,10 +180,10 @@ function Planner:EvaluateRecipeAccess(profKey, recipe)
         return true, 0, "LEARNED"
     end
 
-    -- 按人物等级过滤：若未学会且图纸要求的人物等级高于当前等级，直接排除！
-    if ns.db and ns.db.settings and ns.db.settings.respectPlayerLevel ~= false and recipe.recipeItemID then
+    -- 按人物等级过滤：若未学会且图纸或成品要求的人物等级高于当前等级，直接排除！
+    if ns.db and ns.db.settings and ns.db.settings.respectPlayerLevel ~= false then
         local playerLevel = (UnitLevel and UnitLevel("player")) or 60
-        local reqLvl = self:GetItemReqLevel(recipe.recipeItemID)
+        local reqLvl = math.max(self:GetItemReqLevel(recipe.recipeItemID), self:GetItemReqLevel(recipe.outID))
         if reqLvl > playerLevel then
             return false, 0, nil
         end
