@@ -530,8 +530,10 @@ function UI:CreateMainFrame()
     kpiCard:SetPoint("TOPRIGHT", navBar, "BOTTOMRIGHT", 0, -8)
 
     local costBig = kpiCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    SetFontSize(costBig, 13)
-    costBig:SetPoint("TOPLEFT", 12, -12)
+    SetFontSize(costBig, 12)
+    costBig:SetPoint("TOPLEFT", 12, -10)
+    costBig:SetWidth(272)
+    costBig:SetJustifyH("LEFT")
     costBig:SetText("-")
     self.costText = costBig
 
@@ -1282,7 +1284,7 @@ function UI:GenerateAndShow(forceRecalc)
     end
 
     if self.costText then
-        self.costText:SetText(string.format("%s总:%s  %s回:-%s  %s净:%s",
+        self.costText:SetText(string.format("%s总花费:%s  %s成品回血:-%s\n%s最终净花:%s",
             C.hexGrey, ns.FormatMoney(plan.totalCost, startSkill >= targetSkill),
             C.hexGreen, ns.FormatGoldShort(plan.recoveryTotal or 0),
             C.hexGold, ns.FormatMoney(plan.netFinalCost or 0, true)))
@@ -1331,7 +1333,7 @@ function UI:OnInventoryChanged()
         self:RenderRouteRows(plan)
         self:RenderShoppingRows(self.mainShopContent, self.mainShopRows, plan, 380)
         if self.costText then
-            self.costText:SetText(string.format("%s总:%s  %s回:-%s  %s净:%s",
+            self.costText:SetText(string.format("%s总花费:%s  %s成品回血:-%s\n%s最终净花:%s",
                 C.hexGrey, ns.FormatMoney(plan.totalCost, plan.startSkill >= plan.targetSkill),
                 C.hexGreen, ns.FormatGoldShort(plan.recoveryTotal or 0),
                 C.hexGold, ns.FormatMoney(plan.netFinalCost or 0, true)))
