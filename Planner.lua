@@ -406,9 +406,15 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
     local selfCraftByOut = {} -- [outID] = { recipe = r, unitCost = copper }
     local missingSet = {}
 
-    for itemID in pairs(ns.Items) do
+    for itemID, it in pairs(ns.Items) do
         local p = self:GetDirectUnitPrice(itemID)
-        if p then effUnitPrice[itemID] = p end
+        if p then
+            effUnitPrice[itemID] = p
+        else
+            -- 未扫描AH时的全专业常规参考兜底价（按卖店价4倍或质量估算，确保任何专业随时可生成常规推荐路线）
+            local fb = (it.sp and it.sp > 0) and (it.sp * 4) or ((it.q or 1) >= 2 and 3500 or 1200)
+            effUnitPrice[itemID] = fb
+        end
     end
 
     -- 多轮松弛，穿透多级半成品（如 矿石->锭->螺栓->零件）
@@ -561,8 +567,12 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
                             -- 简单材料优先：每多1种不同材料增加0.6银微弱权重；急救优先纯布绷带
                             local regCount = #(r.regs or {})
                             local complexityPenalty = math.max(0, regCount - 1) * 60
-                            if profKey == "FirstAid" and regCount > 1 then
-                                complexityPenalty = complexityPenalty + 50000 -- 急救尽量只用纯布绷带
+                            if profKey == "FirstAid" then
+                                local regIt = (regCount == 1) and ns.Items[r.regs[1][1]]
+                                local isPureCloth = regIt and regIt.name and (regIt.name:find("布") or regIt.name == "毛料" or regIt.name == "丝绸")
+                                if not isPureCloth then
+                                    complexityPenalty = complexityPenalty + 500000 -- 急救优先纯布绷带，避开药水/药膏/止血带
+                                end
                             end
 
                             -- 尽量避免需要设施（如发酵桶、炼金实验室、熔炉等）才能制造的配方，除非无替代或明显更省
