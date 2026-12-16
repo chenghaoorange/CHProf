@@ -180,15 +180,6 @@ function Planner:EvaluateRecipeAccess(profKey, recipe)
         return true, 0, "LEARNED"
     end
 
-    -- 按人物等级过滤：仅检查未学会图纸(recipeItemID)的学习等级限制；成品(outID)的使用等级不影响冲点制造
-    if ns.db and ns.db.settings and ns.db.settings.respectPlayerLevel ~= false and recipe.recipeItemID then
-        local playerLevel = (UnitLevel and UnitLevel("player")) or 60
-        local reqLvl = self:GetItemReqLevel(recipe.recipeItemID)
-        if reqLvl > playerLevel then
-            return false, 0, nil
-        end
-    end
-
     if recipe.src == "trainer" then
         return true, 0, "TRAINER"
     end
