@@ -151,6 +151,20 @@ function Planner:IsRecipeLearned(profKey, recipe)
     return false
 end
 
+-- 获取物品/图纸的实时“需要等级”（从游戏客户端物品信息读取第5返回值 itemMinLevel）
+function Planner:GetItemReqLevel(itemID)
+    if not itemID then return 0 end
+    local minLevel = 0
+    if C_Item and C_Item.GetItemInfo then
+        local _, _, _, _, reqLvl = C_Item.GetItemInfo(itemID)
+        minLevel = reqLvl or 0
+    elseif GetItemInfo then
+        local _, _, _, _, reqLvl = GetItemInfo(itemID)
+        minLevel = reqLvl or 0
+    end
+    return minLevel
+end
+
 -- 判断配方是否可用，以及获取图纸的一次性费用
 -- 返回: available(bool), recipeCost(copper), recipeSource("LEARNED"|"TRAINER"|"NPC"|"AH")
 function Planner:EvaluateRecipeAccess(profKey, recipe)
@@ -164,6 +178,15 @@ function Planner:EvaluateRecipeAccess(profKey, recipe)
 
     if self:IsRecipeLearned(profKey, recipe) then
         return true, 0, "LEARNED"
+    end
+
+    -- 按人物等级过滤：若未学会且图纸要求的人物等级高于当前等级，直接排除！
+    if ns.db and ns.db.settings and ns.db.settings.respectPlayerLevel ~= false and recipe.recipeItemID then
+        local playerLevel = (UnitLevel and UnitLevel("player")) or 60
+        local reqLvl = self:GetItemReqLevel(recipe.recipeItemID)
+        if reqLvl > playerLevel then
+            return false, 0, nil
+        end
     end
 
     if recipe.src == "trainer" then

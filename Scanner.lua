@@ -373,6 +373,9 @@ function Scanner:CollectScanItemIDs(profKey)
     for _, r in ipairs(recipes) do
         if (r.src == "ah" or r.src == "vendor") and r.recipeItemID then
             addID(r.recipeItemID)
+            if C_Item and C_Item.RequestLoadItemDataByID then
+                pcall(C_Item.RequestLoadItemDataByID, r.recipeItemID)
+            end
         end
         for _, reg in ipairs(r.regs or {}) do
             local iid = reg[1]

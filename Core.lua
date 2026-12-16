@@ -25,6 +25,7 @@ local DEFAULT_DB = {
         deductOwned = true,         -- 自动抵扣背包/银行/邮箱刚买的材料并降低预估花费
         autoShowOnAH = true,        -- 打开拍卖行时自动弹出右侧简洁助手
         netRecovery = true,         -- 默认开启：扣除成品卖出(AH 95%)或卖店回血后的净花费
+        respectPlayerLevel = true,  -- 按人物当前等级过滤不可学的图纸配方
     },
 }
 
