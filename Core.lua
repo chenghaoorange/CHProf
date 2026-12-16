@@ -15,6 +15,9 @@ local DEFAULT_DB = {
     lastScanTime = nil,
     lastProfScanTime = {},-- [profKey] = timestamp
     lastPlan = nil,
+    lastProf = nil,       -- 记忆上次操作的专业
+    lastTarget = 300,     -- 记忆上次设置的目标点数
+    lastMainShown = false,-- 记忆主窗口上次是否处于打开状态（隐藏了下次打开AH就保持隐藏）
     lockedPlans = {},     -- [profKey] = plan (开始购买后锁定的路线，防止买到一半路线变化)
     planHistory = {},     -- 最近保存的历史购买路线列表 (最多10条)
     settings = {
