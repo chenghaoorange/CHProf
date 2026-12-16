@@ -1097,6 +1097,12 @@ function UI:RenderRouteRows(plan)
                         local pStr = p and string.format("%s [%s]", ns.FormatGoldShort(p), src) or "未扫到物价"
                         GameTooltip:AddLine(string.format("  • %s ×%d  (%s)", rName, reg[2], pStr), 0.9, 0.9, 0.95)
                     end
+                    if step.recipeSrc == "NPC" and step.recipe.recipeItemID and ns.VendorLocs and ns.VendorLocs[step.recipe.recipeItemID] then
+                        GameTooltip:AddLine("图纸售卖商人:", 0.4, 0.95, 0.5)
+                        for _, loc in ipairs(ns.VendorLocs[step.recipe.recipeItemID]) do
+                            GameTooltip:AddLine("  • " .. loc, 0.82, 0.95, 0.85)
+                        end
+                    end
                     GameTooltip:Show()
                 end
             end)
@@ -1280,10 +1286,22 @@ function UI:RenderShoppingRows(parent, rowPool, plan, rowWidth, isCompact)
                         GameTooltip:AddLine(string.format("AH核算均价: %s  |  AH当前总挂单量: %s",
                             ns.FormatMoney(e.unitPrice or 0, true), stockStr), 1, 0.84, 0.25)
                     elseif e.source == "NPC" then
-                        GameTooltip:AddLine("购买渠道: 主城/营地专业材料商人无限量直购 (" .. ns.FormatMoney(e.unitPrice or 0, true) .. ")", 0.4, 0.95, 0.5)
+                        GameTooltip:AddLine("购买渠道: 专业材料商人无限量直购 (" .. ns.FormatMoney(e.unitPrice or 0, true) .. ")", 0.4, 0.95, 0.5)
+                    end
+                    if ns.VendorLocs and ns.VendorLocs[e.itemID] then
+                        GameTooltip:AddLine("售卖NPC位置:", 1, 0.84, 0.25)
+                        for _, loc in ipairs(ns.VendorLocs[e.itemID]) do
+                            GameTooltip:AddLine("  • " .. loc, 0.78, 0.95, 0.82)
+                        end
                     end
                     if e.note then
                         GameTooltip:AddLine("智能提示: " .. e.note, 0.8, 0.65, 1)
+                    end
+                    if step.recipeSrc == "NPC" and step.recipe.recipeItemID and ns.VendorLocs and ns.VendorLocs[step.recipe.recipeItemID] then
+                        GameTooltip:AddLine("图纸售卖商人:", 0.4, 0.95, 0.5)
+                        for _, loc in ipairs(ns.VendorLocs[step.recipe.recipeItemID]) do
+                            GameTooltip:AddLine("  • " .. loc, 0.82, 0.95, 0.85)
+                        end
                     end
                     GameTooltip:Show()
                 end
