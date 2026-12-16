@@ -5,6 +5,7 @@
 -- 3. 整理主界面布局：区间与策略归左、花费与扫拍/购买大按钮归右、重算/历史归入路线栏标题
 
 local _, ns = ...
+local L = function(s) return (ns.L and ns.L(s)) or s end
 
 local UI = {
     selectedProf = "Alchemy",
@@ -347,10 +348,11 @@ function UI:RefreshProfTabs()
     for pKey, tab in pairs(self.profTabs) do
         local cs = ns.db and ns.db.charSkills and ns.db.charSkills[pKey]
         local meta = self:GetProfMeta(pKey)
+        local pDisplay = L(meta.name)
         if cs and cs.rank and cs.rank > 0 then
-            tab:SetText(ns.IconText(meta.icon, string.format("%s |cff33dd66%d|r", meta.name, cs.rank), 14))
+            tab:SetText(ns.IconText(meta.icon, string.format("%s |cff33dd66%d|r", pDisplay, cs.rank), 14))
         else
-            tab:SetText(ns.IconText(meta.icon, meta.name, 14))
+            tab:SetText(ns.IconText(meta.icon, pDisplay, 14))
         end
         tab:SetActive(pKey == self.selectedProf)
     end
@@ -425,7 +427,7 @@ function UI:CreateMainFrame()
     local title = header:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     SetFontSize(title, 15)
     title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
-    title:SetText(C.hexGold .. "CHProf - 专业助手|r")
+    title:SetText(C.hexGold .. L("CHProf - 专业助手") .. "|r")
 
     local closeBtn = CreateFlatButton(header, 24, 22, "×", "normal", 15)
     closeBtn:SetPoint("RIGHT", -8, 0)
@@ -469,7 +471,7 @@ function UI:CreateMainFrame()
     local lblCur = ctrlCard:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     SetFontSize(lblCur, 12)
     lblCur:SetPoint("TOPLEFT", 12, -11)
-    lblCur:SetText(C.hexGrey .. "冲点区间|r")
+    lblCur:SetText(C.hexGrey .. L("冲点区间") .. "|r")
 
     local startBox, startWrap = CreateFlatEditBox(ctrlCard, 44, 22, "1")
     startWrap:SetPoint("LEFT", lblCur, "RIGHT", 8, 0)
@@ -543,12 +545,12 @@ function UI:CreateMainFrame()
     subStatus:SetText("打开拍卖行后可点击右侧扫描最新物价")
     self.statusText = subStatus
 
-    local scanBtn = CreateFlatButton(kpiCard, 116, 26, "1. 扫描AH物价", "primary", 12)
+    local scanBtn = CreateFlatButton(kpiCard, 116, 26, L("1. 扫描AH物价"), "primary", 12)
     scanBtn:SetPoint("TOPRIGHT", kpiCard, "TOPRIGHT", -10, -8)
     scanBtn:SetScript("OnClick", function() self:TriggerScan() end)
     self.scanBtn = scanBtn
 
-    local buyBtn = CreateFlatButton(kpiCard, 116, 26, "2. 买下一项", "action", 12)
+    local buyBtn = CreateFlatButton(kpiCard, 116, 26, L("2. 买下一项"), "action", 12)
     buyBtn:SetPoint("BOTTOMRIGHT", kpiCard, "BOTTOMRIGHT", -10, 8)
     buyBtn:SetScript("OnClick", function() self:TriggerNextBuy() end)
     self.buyBtn = buyBtn
@@ -588,7 +590,7 @@ function UI:CreateMainFrame()
     local leftTitle = leftHdr:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     SetFontSize(leftTitle, 13)
     leftTitle:SetPoint("LEFT", 10, 0)
-    leftTitle:SetText(C.hexGold .. "冲点路线|r")
+    leftTitle:SetText(C.hexGold .. L("冲点路线") .. "|r")
 
     local lockBadge = leftHdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     SetFontSize(lockBadge, 11)
@@ -597,13 +599,13 @@ function UI:CreateMainFrame()
     self.lockBadge = lockBadge
 
     -- 推荐 & 重算 & 历史按钮归入路线栏标题右侧
-    local histBtn = CreateFlatButton(leftHdr, 42, 20, "历史", "normal", 11)
+    local histBtn = CreateFlatButton(leftHdr, 42, 20, L("历史"), "normal", 11)
     histBtn:SetPoint("RIGHT", -6, 0)
     histBtn.tooltipTitle = "历史购买路线"
     histBtn.tooltipText = "查看并选择恢复最近保存的 3 条购买路线"
     histBtn:SetScript("OnClick", function(btn) self:ToggleHistoryMenu(btn) end)
 
-    local recalcBtn = CreateFlatButton(leftHdr, 42, 20, "重算", "normal", 11)
+    local recalcBtn = CreateFlatButton(leftHdr, 42, 20, L("重算"), "normal", 11)
     recalcBtn:SetPoint("RIGHT", histBtn, "LEFT", -4, 0)
     recalcBtn.tooltipTitle = "按实时AH物价重新规划"
     recalcBtn.tooltipText = "解除当前路线锁定，按最新扫到的拍卖行物价重新计算最优路线"
@@ -614,7 +616,7 @@ function UI:CreateMainFrame()
         self:GenerateAndShow(true)
     end)
 
-    local recBtn = CreateFlatButton(leftHdr, 42, 20, "推荐", "primary", 11)
+    local recBtn = CreateFlatButton(leftHdr, 42, 20, L("推荐"), "primary", 11)
     recBtn:SetPoint("RIGHT", recalcBtn, "LEFT", -4, 0)
     recBtn.tooltipTitle = "使用插件自带默认推荐路线"
     recBtn.tooltipText = "加载无限服全专业经典省钱推荐路线，结合当前点数与最新物价生成采购清单"
@@ -647,7 +649,7 @@ function UI:CreateMainFrame()
     local rightTitle = rightHdr:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     SetFontSize(rightTitle, 13)
     rightTitle:SetPoint("LEFT", 10, 0)
-    rightTitle:SetText(C.hexGold .. "采购清单|r")
+    rightTitle:SetText(C.hexGold .. L("采购清单") .. "|r")
 
     local rightHint = rightHdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     SetFontSize(rightHint, 11)
@@ -1213,8 +1215,9 @@ function UI:RenderShoppingRows(parent, rowPool, plan, rowWidth)
                 locHint = " |cff88ff88(" .. zone .. ")|r"
             end
         end
+        local dispName = ns.GetLocalizedItemName and ns.GetLocalizedItemName(entry.itemID, entry.name) or entry.name
         row.nameText:SetWidth(196)
-        row.nameText:SetText(ns.IconText(entry.icon, qHex .. entry.name .. "|r" .. locHint, 16))
+        row.nameText:SetText(ns.IconText(entry.icon, qHex .. dispName .. "|r" .. locHint, 16))
 
         row.rightText:SetWidth(104)
         local needBuy = entry.needToBuy or 0
