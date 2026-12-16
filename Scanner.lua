@@ -350,6 +350,7 @@ function Scanner:SyncTradeSkill()
             end
         end
     end
+    return profKey
 end
 
 -- 收集指定专业所有需要扫描 AH 价格的 itemID 列表（原材料 + 非训练师可交易图纸 + 精华互转对）

@@ -986,7 +986,39 @@ function UI:RenderRouteRows(plan)
     if not self.routeContent then return end
     for _, row in ipairs(self.routeRows) do row:Hide() end
 
-    local steps = plan.steps or {}
+    -- 根据当前真实技能点数，实时过滤已完成的旧阶段，并动态缩减当前阶段的起点与剩余制作次数
+    local curSkill = plan.startSkill or 1
+    local cs = ns.db and ns.db.charSkills and ns.db.charSkills[plan.profKey]
+    if cs and cs.rank and cs.rank > curSkill then
+        curSkill = cs.rank
+    end
+
+    local steps = {}
+    for _, st in ipairs(plan.steps or {}) do
+        if st.isToolStep or st.isSubCraft then
+            if st.fromSkill >= curSkill then
+                table.insert(steps, st)
+            end
+        elseif st.toSkill > curSkill then
+            if st.recipe and curSkill > st.fromSkill then
+                local copy = {}
+                for k, v in pairs(st) do copy[k] = v end
+                copy.fromSkill = curSkill
+                if ns.Planner and ns.Planner.CalcSegmentCrafts then
+                    local c, sumMu, cStart = ns.Planner:CalcSegmentCrafts(copy.recipe, curSkill, copy.toSkill, plan.reserveMode)
+                    if c then
+                        copy.crafts = c
+                        copy.expectedCrafts = sumMu
+                        copy.color = cStart
+                    end
+                end
+                table.insert(steps, copy)
+            else
+                table.insert(steps, st)
+            end
+        end
+    end
+
     local rowW = 390
     local rowH = 28
     local y = -2
@@ -1429,6 +1461,32 @@ function UI:Toggle()
         if ns.Scanner and ns.Scanner.SyncCharacterSkills then
             ns.Scanner:SyncCharacterSkills()
         end
+        f:Show()
+        self:GenerateAndShow()
+    end
+end
+
+-- 当玩家打开专业技能面板时，若当前点数在已规划/锁定的冲点范围内，自动弹出 CHProf 窗口
+function UI:OnTradeSkillOpened(profKey)
+    if not ns.db or not profKey then return end
+    local cs = ns.db.charSkills and ns.db.charSkills[profKey]
+    local curRank = cs and cs.rank
+    if not curRank or curRank <= 0 then return end
+
+    local plan = (ns.db.lockedPlans and ns.db.lockedPlans[profKey])
+        or (ns.db.lastPlan and ns.db.lastPlan.profKey == profKey and ns.db.lastPlan)
+    if not plan then return end
+
+    local s = plan.startSkill or 1
+    local t = plan.targetSkill or 300
+    if curRank >= s and curRank < t then
+        self.selectedProf = profKey
+        local f = self:CreateMainFrame()
+        if self.miniFrame and self.miniFrame:IsShown() then
+            self.miniFrame:Hide()
+        end
+        if self.startBox then self.startBox:SetText(tostring(curRank)) end
+        if self.targetBox then self.targetBox:SetText(tostring(t)) end
         f:Show()
         self:GenerateAndShow()
     end
