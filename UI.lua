@@ -1097,7 +1097,7 @@ function UI:RenderRouteRows(plan)
                         local pStr = p and string.format("%s [%s]", ns.FormatGoldShort(p), src) or "未扫到物价"
                         GameTooltip:AddLine(string.format("  • %s ×%d  (%s)", rName, reg[2], pStr), 0.9, 0.9, 0.95)
                     end
-                    if step.recipeSrc == "NPC" and step.recipe.recipeItemID and ns.VendorLocs and ns.VendorLocs[step.recipe.recipeItemID] then
+                    if step.recipe.recipeItemID and ns.VendorLocs and ns.VendorLocs[step.recipe.recipeItemID] then
                         GameTooltip:AddLine("图纸售卖商人:", 0.4, 0.95, 0.5)
                         for _, loc in ipairs(ns.VendorLocs[step.recipe.recipeItemID]) do
                             GameTooltip:AddLine("  • " .. loc, 0.82, 0.95, 0.85)
@@ -1297,7 +1297,7 @@ function UI:RenderShoppingRows(parent, rowPool, plan, rowWidth, isCompact)
                     if e.note then
                         GameTooltip:AddLine("智能提示: " .. e.note, 0.8, 0.65, 1)
                     end
-                    if step.recipeSrc == "NPC" and step.recipe.recipeItemID and ns.VendorLocs and ns.VendorLocs[step.recipe.recipeItemID] then
+                    if step.recipe.recipeItemID and ns.VendorLocs and ns.VendorLocs[step.recipe.recipeItemID] then
                         GameTooltip:AddLine("图纸售卖商人:", 0.4, 0.95, 0.5)
                         for _, loc in ipairs(ns.VendorLocs[step.recipe.recipeItemID]) do
                             GameTooltip:AddLine("  • " .. loc, 0.82, 0.95, 0.85)
@@ -1335,10 +1335,17 @@ function UI:RenderShoppingRows(parent, rowPool, plan, rowWidth, isCompact)
             row.srcBadge:SetText("|cffffd100AH|r")
         end
 
-        -- 名称 + 图标（极简，详情放Tooltip）
+        -- 名称 + 图标（若是商人直购图纸，直接附带显示所在地图名，方便一眼看清去哪买）
         local qHex = QUALITY_HEX[entry.quality or 1] or C.hexWhite
+        local locHint = ""
+        if not isCompact and entry.isRecipe and entry.source == "NPC" and ns.VendorLocs and ns.VendorLocs[entry.itemID] and ns.VendorLocs[entry.itemID][1] then
+            local zone = ns.VendorLocs[entry.itemID][1]:match("%-%s*(.-)%s*%(") or ns.VendorLocs[entry.itemID][1]:match("%-%s*(.+)")
+            if zone and zone ~= "" then
+                locHint = " |cff88ff88(" .. zone .. ")|r"
+            end
+        end
         row.nameText:SetWidth(isCompact and 136 or 190)
-        row.nameText:SetText(ns.IconText(entry.icon, qHex .. entry.name .. "|r", isCompact and 14 or 16))
+        row.nameText:SetText(ns.IconText(entry.icon, qHex .. entry.name .. "|r" .. locHint, isCompact and 14 or 16))
 
         -- 右侧库存与花费状态（极简）
         row.rightText:SetWidth(isCompact and 88 or 118)
