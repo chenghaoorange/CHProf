@@ -26,7 +26,8 @@ local DEFAULT_DB = {
         buyRecipeFirst = true,      -- 采购时优先购买配方图纸，防止买了材料没图纸
         avoidLowStock = true,       -- 规划时优先避开AH库存不足的材料路线
         deductOwned = true,         -- 自动抵扣背包/银行/邮箱刚买的材料并降低预估花费
-        autoShowOnAH = true,        -- 打开拍卖行时自动弹出右侧简洁助手
+        autoShowOnAH = true,        -- 打开拍卖行时自动弹出
+        autoOpenOnProf = true,      -- 打开未满级专业窗口时自动弹出
         netRecovery = true,         -- 默认开启：扣除成品卖出(AH 95%)或卖店回血后的净花费
     },
 }

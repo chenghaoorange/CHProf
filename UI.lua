@@ -11,6 +11,7 @@ local UI = {
     selectedProf = "Alchemy",
     frame = nil,
     ahToggleBtn = nil,
+    profToggleBtn = nil,
     minimapBtn = nil,
     routeRows = {},
     mainShopRows = {},
@@ -435,9 +436,20 @@ function UI:CreateMainFrame()
         f:Hide()
     end)
 
+    local autoOpenBtn = CreateTogglePill(header, L("自动弹出"),
+        function() return ns.db.settings.autoOpenOnProf ~= false end,
+        function(v)
+            ns.db.settings.autoOpenOnProf = v
+            ns.db.settings.autoShowOnAH = v
+        end,
+        "开启后，打开未满300级的专业或拍卖行时自动弹出 CHProf；关闭后仅通过按钮手动打开。"
+    )
+    autoOpenBtn:SetSize(82, 20)
+    autoOpenBtn:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
+
     local scanTimeBadge = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     SetFontSize(scanTimeBadge, 12)
-    scanTimeBadge:SetPoint("RIGHT", closeBtn, "LEFT", -12, 0)
+    scanTimeBadge:SetPoint("RIGHT", autoOpenBtn, "LEFT", -12, 0)
     scanTimeBadge:SetText("物价: -")
     self.scanTimeBadge = scanTimeBadge
 
@@ -577,6 +589,7 @@ function UI:CreateMainFrame()
     progWrap.txt = progTxt
     self.progWrap = progWrap
 
+    table.insert(self.togglePills, autoOpenBtn)
     -- 4. 下半区：左右双栏卡片
     local leftCard = CreateStyledFrame("Frame", nil, f, C.card, C.border)
     leftCard:SetSize(416, 396)
@@ -689,6 +702,33 @@ function UI:EnsureAHToggleButton()
     end)
 
     self.ahToggleBtn = btn
+    return btn
+end
+
+-- 专业技能窗口顶部手动打开按钮（无论是否开启自动弹出、或是否满300级，随时点击手动打开）
+function UI:EnsureProfToggleButton()
+    local pf = ProfessionsFrame or TradeSkillFrame
+    if not pf then return nil end
+    if self.profToggleBtn then return self.profToggleBtn end
+
+    local btn = CreateFlatButton(pf, 90, 22, ns.IconText("Interface\\AddOns\\CHProfessionHelper\\icon", "CHProf", 14), "primary", 12)
+    btn:SetPoint("TOPRIGHT", pf, "TOPRIGHT", -34, -3)
+    btn:SetFrameLevel(pf:GetFrameLevel() + 10)
+    btn.tooltipTitle = "CHProf 专业助手"
+    btn.tooltipText = "点击手动打开或隐藏 CHProf 专业冲点助手"
+    btn:SetScript("OnClick", function()
+        if ns.Scanner and ns.Scanner.SyncTradeSkill then
+            local pk = ns.Scanner:SyncTradeSkill(true)
+            if pk then self.selectedProf = pk end
+        end
+        self:Toggle()
+        if self.frame and self.frame:IsShown() and pf:IsShown() then
+            self.frame:ClearAllPoints()
+            self.frame:SetPoint("TOPLEFT", pf, "TOPRIGHT", 8, 0)
+        end
+    end)
+
+    self.profToggleBtn = btn
     return btn
 end
 
@@ -1360,10 +1400,12 @@ function UI:Toggle()
 end
 
 function UI:OnTradeSkillOpened(profKey)
+    self:EnsureProfToggleButton()
     if not ns.db or not profKey then return end
+    if ns.db.settings and ns.db.settings.autoOpenOnProf == false then return end
     local cs = ns.db.charSkills and ns.db.charSkills[profKey]
     local curRank = (cs and cs.rank and cs.rank > 0) and cs.rank or 1
-    -- 如果该专业技能已经满 300，不自动弹出助手（需要时可手动点击小地图图标或 /chprof）
+    -- 如果该专业技能已经满 300，不自动弹出助手（需要时可点击专业栏右上角 CHProf 按钮手动打开）
     if curRank >= 300 then return end
 
     local plan = (ns.db.lockedPlans and ns.db.lockedPlans[profKey])
@@ -1388,6 +1430,7 @@ end
 
 function UI:OnAuctionShow()
     self:EnsureAHToggleButton()
+    if ns.db and ns.db.settings and ns.db.settings.autoShowOnAH == false then return end
     -- 如果用户上次没有隐藏主窗口且当前专业未满300，打开AH时自动恢复上次操作过的完整版；如果上次隐藏了，就保持隐藏
     if ns.db and ns.db.lastMainShown then
         local curProf = ns.db.lastProf or self.selectedProf

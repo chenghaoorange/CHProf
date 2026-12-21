@@ -21,6 +21,7 @@ local EN = {
     ["重算"] = "Calc",
     ["历史"] = "Hist",
     ["搜"] = "Find",
+    ["自动弹出"] = "Auto Open",
     ["✓ 已齐"] = "✓ Ready",
     ["[已锁定]"] = "[Locked]",
     ["[推荐路线]"] = "[Recommended]",
