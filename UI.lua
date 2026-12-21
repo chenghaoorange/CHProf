@@ -1363,6 +1363,8 @@ function UI:OnTradeSkillOpened(profKey)
     if not ns.db or not profKey then return end
     local cs = ns.db.charSkills and ns.db.charSkills[profKey]
     local curRank = (cs and cs.rank and cs.rank > 0) and cs.rank or 1
+    -- 如果该专业技能已经满 300，不自动弹出助手（需要时可手动点击小地图图标或 /chprof）
+    if curRank >= 300 then return end
 
     local plan = (ns.db.lockedPlans and ns.db.lockedPlans[profKey])
         or (ns.db.lastPlan and ns.db.lastPlan.profKey == profKey and ns.db.lastPlan)
@@ -1386,8 +1388,11 @@ end
 
 function UI:OnAuctionShow()
     self:EnsureAHToggleButton()
-    -- 如果用户上次没有隐藏主窗口，打开AH时自动恢复上次操作过的完整版；如果上次隐藏了，就保持隐藏
+    -- 如果用户上次没有隐藏主窗口且当前专业未满300，打开AH时自动恢复上次操作过的完整版；如果上次隐藏了，就保持隐藏
     if ns.db and ns.db.lastMainShown then
+        local curProf = ns.db.lastProf or self.selectedProf
+        local cs = ns.db.charSkills and ns.db.charSkills[curProf]
+        if cs and cs.rank and cs.rank >= 300 then return end
         local f = self:CreateMainFrame()
         local ahFrame = AuctionHouseFrame or AuctionFrame
         if ahFrame and ahFrame:IsShown() then
