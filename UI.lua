@@ -711,9 +711,11 @@ function UI:EnsureProfToggleButton()
     if not pf then return nil end
     if self.profToggleBtn then return self.profToggleBtn end
 
-    local btn = CreateFlatButton(pf, 90, 22, ns.IconText("Interface\\AddOns\\CHProfessionHelper\\icon", "CHProf", 14), "primary", 12)
-    btn:SetPoint("TOPRIGHT", pf, "TOPRIGHT", -34, -3)
-    btn:SetFrameLevel(pf:GetFrameLevel() + 10)
+    local btn = CreateFlatButton(pf, 78, 22, ns.IconText("Interface\\AddOns\\CHProfessionHelper\\icon", "CHProf", 14), "primary", 11)
+    btn:SetPoint("TOPRIGHT", pf, "TOPRIGHT", -14, -34)
+    btn:SetFrameStrata("HIGH")
+    btn:SetFrameLevel(pf:GetFrameLevel() + 20)
+    btn:Show()
     btn.tooltipTitle = "CHProf 专业助手"
     btn.tooltipText = "点击手动打开或隐藏 CHProf 专业冲点助手"
     btn:SetScript("OnClick", function()
