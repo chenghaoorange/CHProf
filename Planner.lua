@@ -11,6 +11,24 @@ local _, ns = ...
 local Planner = {}
 ns.Planner = Planner
 
+-- 无限服2026年12月最新参考兜底物价（仅在玩家尚未扫描该物品AH时使用；一旦扫描AH立刻被实时价格覆盖）
+local REF_PRICES = {
+    [3577] = 1080,   -- 金锭 ~10.8S
+    [7070] = 900,    -- 元素之水 ~9S
+    [7068] = 2244,   -- 元素火焰 ~22.4S
+    [7076] = 10799,  -- 大地精华 ~1.08G
+    [7082] = 16789,  -- 空气精华 ~1.68G
+    [7080] = 32500,  -- 水之精华 ~3.25G
+    [12803] = 44476, -- 生命精华 ~4.45G
+    [12655] = 10300, -- 魔化瑟银锭 ~1.03G
+    [12799] = 6996,  -- 大块欧泊 ~70S
+    [10620] = 955,   -- 瑟银矿石 ~9.5S
+    [8838] = 1515,   -- 太阳草 ~15.1S
+    [3821] = 2000,   -- 金棘草 ~20S
+    [8831] = 1020,   -- 紫莲花 ~10.2S
+    [13423] = 185,   -- 石鳞鱼油 ~1.85S
+}
+
 local Z_90 = 1.28155 -- 正态分布单侧 90% 分位数，用于黄绿配方一次备足安全垫
 local SWITCH_PENALTY = 500 -- 500铜(5银)换方平滑项，彻底避免同一配方被拆成多碎段
 local LOW_STOCK_PENALTY = 500000000 -- 5万金虚拟惩罚：优先避开AH库存不足的材料路线（若无其他路线仍可回退选中并告警）
@@ -410,9 +428,11 @@ function Planner:BuildPlan(profKey, startSkill, targetSkill)
         local p = self:GetDirectUnitPrice(itemID)
         if p then
             effUnitPrice[itemID] = p
+        elseif REF_PRICES[itemID] then
+            effUnitPrice[itemID] = REF_PRICES[itemID]
         else
-            -- 未扫描AH时的全专业常规参考兜底价（按卖店价4倍或质量估算，确保任何专业随时可生成常规推荐路线）
-            local fb = (it.sp and it.sp > 0) and (it.sp * 4) or ((it.q or 1) >= 2 and 3500 or 1200)
+            -- 结合无限服12月采集热修后的平民化兜底参考价（确保任何未扫专业都能生成合理路线）
+            local fb = (it.sp and it.sp > 0) and (it.sp * 3) or ((it.q or 1) >= 2 and 2800 or 800)
             effUnitPrice[itemID] = fb
         end
     end
